@@ -236,11 +236,11 @@ var SESSIONS = [
 ];
 
 // ── Sync ───────────────────────────────────────────────────────────────────
-var BLOB_URL = 'https://jsonblob.com/api/jsonBlob/019e8464-a7f9-7487-a31b-ab2a77ebe406';
+var DB_URL = 'https://bbdevdays-default-rtdb.firebaseio.com/picks.json';
 var syncTimer = null;
 
 function loadBlob(cb) {
-  fetch(BLOB_URL, {headers: {'Accept': 'application/json'}})
+  fetch(DB_URL)
     .then(function(r){ return r.json(); })
     .then(function(data){ cb(data || {}); })
     .catch(function(){ cb({}); });
@@ -250,9 +250,9 @@ function saveBlob() {
   var data = {};
   for (var n in otherPicks) data[n] = otherPicks[n];
   if (myName) data[myName] = {color: myColor, picks: myPicks};
-  fetch(BLOB_URL, {
+  fetch(DB_URL, {
     method: 'PUT',
-    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+    headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(data)
   }).catch(function(){});
 }
