@@ -235,6 +235,42 @@ var SESSIONS = [
   {day:"June 4",time:"4:30–5:00 PM",type:"Keynote/Mainstage Event",title:"Closing Celebration and Awards",desc:"Recap of bbdevdays and announcement of top-rated sessions based on attendee votes.",topics:[],rel:0}
 ];
 
+// ── Sync ───────────────────────────────────────────────────────────────────
+var BLOB_URL = 'https://jsonblob.com/api/jsonBlob/019e8464-a7f9-7487-a31b-ab2a77ebe406';
+var syncTimer = null;
+
+function loadBlob(cb) {
+  fetch(BLOB_URL, {headers: {'Accept': 'application/json'}})
+    .then(function(r){ return r.json(); })
+    .then(function(data){ cb(data || {}); })
+    .catch(function(){ cb({}); });
+}
+
+function saveBlob() {
+  var data = {};
+  for (var n in otherPicks) data[n] = otherPicks[n];
+  if (myName) data[myName] = {color: myColor, picks: myPicks};
+  fetch(BLOB_URL, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+    body: JSON.stringify(data)
+  }).catch(function(){});
+}
+
+function syncPicks() {
+  loadBlob(function(data) {
+    for (var n in data) {
+      if (n !== myName) otherPicks[n] = data[n];
+    }
+    render();
+  });
+}
+
+function startPolling() {
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = setInterval(syncPicks, 30000);
+}
+
 // ── State ──────────────────────────────────────────────────────────────────
 var myName = '';
 var myColor = COLORS[0];
@@ -262,38 +298,8 @@ var selectedColorIdx = 0;
   }
 })();
 
-// ── URL hash parsing ───────────────────────────────────────────────────────
-function parseHash() {
-  var hash = location.hash.replace('#','');
-  if (!hash) return {};
-  var result = {};
-  var parts = hash.split('|');
-  for (var i = 0; i < parts.length; i++) {
-    var kv = parts[i].split(':');
-    if (kv.length < 2) continue;
-    var nameRaw = decodeURIComponent(kv[0]);
-    var colorAndPicks = kv[1].split(';');
-    var color = colorAndPicks[0] || COLORS[0];
-    var picks = colorAndPicks[1] ? colorAndPicks[1].split(',').map(Number).filter(function(n){ return !isNaN(n); }) : [];
-    result[nameRaw] = {color: color, picks: picks};
-  }
-  return result;
-}
-
-function buildHash(allPeople) {
-  var parts = [];
-  for (var name in allPeople) {
-    var p = allPeople[name];
-    parts.push(encodeURIComponent(name) + ':' + p.color + ';' + p.picks.join(','));
-  }
-  return parts.join('|');
-}
-
 // ── Init ───────────────────────────────────────────────────────────────────
 (function init() {
-  var fromHash = parseHash();
-  otherPicks = fromHash;
-
   var savedName = '';
   var savedColor = COLORS[0];
   var savedPicks = [];
@@ -303,21 +309,18 @@ function buildHash(allPeople) {
     savedPicks = JSON.parse(localStorage.getItem('bbdd_picks') || '[]');
   } catch(e) {}
 
-  if (savedName && fromHash[savedName]) {
-    // merge: hash picks win (most recent shared link)
-    myName = savedName;
-    myColor = fromHash[savedName].color || savedColor;
-    myPicks = fromHash[savedName].picks;
-    delete otherPicks[savedName];
-    showApp();
-  } else if (savedName) {
+  if (savedName) {
     myName = savedName;
     myColor = savedColor;
     myPicks = savedPicks;
-    showApp();
-  } else if (Object.keys(fromHash).length > 0) {
-    // coming from a shared link — still need to identify yourself
-    document.getElementById('modalOverlay').classList.remove('hidden');
+    // Load everyone else's picks from the blob, then show app
+    loadBlob(function(data) {
+      for (var n in data) {
+        if (n !== myName) otherPicks[n] = data[n];
+      }
+      showApp();
+      startPolling();
+    });
   } else {
     document.getElementById('modalOverlay').classList.remove('hidden');
   }
@@ -335,7 +338,11 @@ function saveName() {
     localStorage.setItem('bbdd_picks', '[]');
   } catch(e) {}
   document.getElementById('modalOverlay').classList.add('hidden');
-  showApp();
+  loadBlob(function(data) {
+    for (var n in data) { if (n !== myName) otherPicks[n] = data[n]; }
+    showApp();
+    startPolling();
+  });
 }
 
 function showApp() {
@@ -352,9 +359,8 @@ function showApp() {
 function togglePick(idx) {
   var pos = myPicks.indexOf(idx);
   if (pos === -1) myPicks.push(idx); else myPicks.splice(pos, 1);
-  try {
-    localStorage.setItem('bbdd_picks', JSON.stringify(myPicks));
-  } catch(e) {}
+  try { localStorage.setItem('bbdd_picks', JSON.stringify(myPicks)); } catch(e) {}
+  saveBlob();
   updatePickCount();
   render();
 }
@@ -365,11 +371,7 @@ function updatePickCount() {
 
 // ── Share ──────────────────────────────────────────────────────────────────
 function copyShareLink() {
-  var allPeople = {};
-  for (var n in otherPicks) allPeople[n] = otherPicks[n];
-  if (myName) allPeople[myName] = {color: myColor, picks: myPicks};
-  var hash = buildHash(allPeople);
-  var url = location.origin + location.pathname + '#' + hash;
+  var url = 'https://apTrinity.github.io/bbdevdays-2026';
   try { navigator.clipboard.writeText(url); } catch(e) {
     var ta = document.createElement('textarea');
     ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
@@ -377,7 +379,7 @@ function copyShareLink() {
   var btn = document.getElementById('shareBtn');
   btn.textContent = 'Copied!';
   btn.classList.add('copied');
-  showToast('Share link copied — paste it to your coworkers');
+  showToast('Link copied — share it with your coworkers');
   setTimeout(function(){ btn.textContent = 'Copy share link'; btn.classList.remove('copied'); }, 2500);
 }
 
