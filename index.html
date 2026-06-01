@@ -81,6 +81,14 @@ input[type=text] { width: 180px; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #ddd; }
 .dot.on { background: #1e8a4a; }
 
+.time-block { background: #f7f8fa; border: 1px solid #e4e6ea; border-radius: 10px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.time-block-header { display: flex; align-items: center; gap: 8px; padding-bottom: 4px; }
+.time-block-label { font-size: 0.75rem; font-weight: 700; color: #556; }
+.time-block-count { font-size: 0.7rem; color: #999; }
+.conflict-badge { font-size: 0.68rem; font-weight: 700; background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 99px; }
+.time-block.has-conflict { border-color: #fca5a5; background: #fff8f8; }
+.time-block.has-conflict .time-block-label { color: #b91c1c; }
+
 .empty { text-align: center; color: #999; padding: 60px 20px; font-size: 0.9rem; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a3a5c; color: white; padding: 10px 20px; border-radius: 99px; font-size: 0.85rem; font-weight: 600; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 200; }
 .toast.show { opacity: 1; }
@@ -455,68 +463,97 @@ function render() {
     return;
   }
 
-  var parts = [];
-  var lastDay = '';
-
+  // Group filtered indices by day+time block
+  var blocks = []; // [{day, time, indices:[]}]
+  var blockKey = {};
   for (var fi = 0; fi < filtered.length; fi++) {
     var idx = filtered[fi];
     var s = SESSIONS[idx];
+    var key = s.day + '|' + s.time;
+    if (blockKey[key] === undefined) {
+      blockKey[key] = blocks.length;
+      blocks.push({day: s.day, time: s.time, indices: []});
+    }
+    blocks[blockKey[key]].indices.push(idx);
+  }
 
-    if (s.day !== lastDay) {
-      parts.push('<div class="day-header">' + (DAY_LABELS[s.day] || s.day) + '</div>');
-      lastDay = s.day;
+  var parts = [];
+  var lastDay = '';
+
+  for (var bi = 0; bi < blocks.length; bi++) {
+    var block = blocks[bi];
+
+    if (block.day !== lastDay) {
+      parts.push('<div class="day-header">' + (DAY_LABELS[block.day] || block.day) + '</div>');
+      lastDay = block.day;
     }
 
-    var isMine = myPicks.indexOf(idx) !== -1;
-    var rel = s.rel || 0;
-    var relClass = rel >= 3 ? ' high-rel' : rel >= 2 ? ' med-rel' : '';
-
-    // Interest pips (other people + me)
-    var pipsHtml = '';
-    for (var pn in otherPicks) {
-      if (otherPicks[pn].picks.indexOf(idx) !== -1) {
-        pipsHtml += '<div class="interest-pip" style="background:' + otherPicks[pn].color + '">' + pn + '</div>';
-      }
+    // Check if my picks conflict in this block
+    var myPicksInBlock = 0;
+    for (var ci = 0; ci < block.indices.length; ci++) {
+      if (myPicks.indexOf(block.indices[ci]) !== -1) myPicksInBlock++;
     }
-    if (isMine) {
-      pipsHtml = '<div class="interest-pip" style="background:' + myColor + '">' + myName + '</div>' + pipsHtml;
-    }
+    var hasConflict = myPicksInBlock > 1;
+    var blockClass = 'time-block' + (hasConflict ? ' has-conflict' : '');
+    var conflictBadge = hasConflict ? '<span class="conflict-badge">&#9888; ' + myPicksInBlock + ' picks conflict</span>' : '';
 
-    // Relevance dots
-    var dots = '';
-    for (var d = 1; d <= 3; d++) {
-      dots += '<div class="dot' + (d <= rel ? ' on' : '') + '"></div>';
-    }
-
-    // Topic tags
-    var topicTags = '';
-    for (var ti = 0; ti < s.topics.length; ti++) {
-      topicTags += '<span class="tag tag-topic">' + s.topics[ti] + '</span>';
-    }
-
-    var typeShort = TYPE_SHORT[s.type] || s.type;
-    var relLabel = rel >= 3 ? '<span class="tag tag-hi">High Relevance</span>'
-                 : rel >= 2 ? '<span class="tag tag-med">Relevant</span>' : '';
-    var starLabel = isMine ? 'Interested' : 'Mark interest';
-    var starStyle = isMine ? 'color:' + myColor + ';opacity:1' : '';
-
-    var card = '<div class="session-card' + relClass + '">'
-      + '<div class="interest-row">' + pipsHtml + '</div>'
-      + '<div class="card-top">'
-      + '<div class="my-star' + (isMine ? ' on' : '') + '" style="' + starStyle + '" onclick="togglePick(' + idx + ')" title="' + starLabel + '">'
-      + (isMine ? '&#9733;' : '&#9734;') + '</div>'
-      + '<div style="flex:1">'
-      + '<div class="session-title">' + s.title + '</div>'
-      + '<div class="session-time">' + s.day + ' &middot; ' + s.time + ' EDT</div>'
-      + '</div></div>'
-      + '<div class="session-desc">' + s.desc + '</div>'
-      + '<div class="tags">'
-      + '<div class="rel-dots">' + dots + '</div>'
-      + '<span class="tag tag-type">' + typeShort + '</span>'
-      + relLabel + topicTags + '</div>'
+    var blockHtml = '<div class="' + blockClass + '">'
+      + '<div class="time-block-header">'
+      + '<span class="time-block-label">' + block.time + ' EDT</span>'
+      + (block.indices.length > 1 ? '<span class="time-block-count">' + block.indices.length + ' concurrent sessions</span>' : '')
+      + conflictBadge
       + '</div>';
 
-    parts.push(card);
+    for (var ci2 = 0; ci2 < block.indices.length; ci2++) {
+      var idx = block.indices[ci2];
+      var s = SESSIONS[idx];
+      var isMine = myPicks.indexOf(idx) !== -1;
+      var rel = s.rel || 0;
+      var relClass = rel >= 3 ? ' high-rel' : rel >= 2 ? ' med-rel' : '';
+
+      var pipsHtml = '';
+      for (var pn in otherPicks) {
+        if (otherPicks[pn].picks.indexOf(idx) !== -1) {
+          pipsHtml += '<div class="interest-pip" style="background:' + otherPicks[pn].color + '">' + pn + '</div>';
+        }
+      }
+      if (isMine) {
+        pipsHtml = '<div class="interest-pip" style="background:' + myColor + '">' + myName + '</div>' + pipsHtml;
+      }
+
+      var dots = '';
+      for (var d = 1; d <= 3; d++) {
+        dots += '<div class="dot' + (d <= rel ? ' on' : '') + '"></div>';
+      }
+
+      var topicTags = '';
+      for (var ti = 0; ti < s.topics.length; ti++) {
+        topicTags += '<span class="tag tag-topic">' + s.topics[ti] + '</span>';
+      }
+
+      var typeShort = TYPE_SHORT[s.type] || s.type;
+      var relLabel = rel >= 3 ? '<span class="tag tag-hi">High Relevance</span>'
+                   : rel >= 2 ? '<span class="tag tag-med">Relevant</span>' : '';
+      var starStyle = isMine ? 'color:' + myColor + ';opacity:1' : '';
+
+      blockHtml += '<div class="session-card' + relClass + '">'
+        + '<div class="interest-row">' + pipsHtml + '</div>'
+        + '<div class="card-top">'
+        + '<div class="my-star' + (isMine ? ' on' : '') + '" style="' + starStyle + '" onclick="togglePick(' + idx + ')">'
+        + (isMine ? '&#9733;' : '&#9734;') + '</div>'
+        + '<div style="flex:1">'
+        + '<div class="session-title">' + s.title + '</div>'
+        + '</div></div>'
+        + '<div class="session-desc">' + s.desc + '</div>'
+        + '<div class="tags">'
+        + '<div class="rel-dots">' + dots + '</div>'
+        + '<span class="tag tag-type">' + typeShort + '</span>'
+        + relLabel + topicTags + '</div>'
+        + '</div>';
+    }
+
+    blockHtml += '</div>';
+    parts.push(blockHtml);
   }
 
   list.innerHTML = parts.join('');
