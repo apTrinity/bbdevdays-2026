@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bbdevdays 2026 — Session Picker</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a1a; }
+
+/* ── Modal ── */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; display: flex; align-items: center; justify-content: center; }
+.modal-overlay.hidden { display: none; }
+.modal { background: white; border-radius: 14px; padding: 32px; width: 340px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
+.modal h2 { font-size: 1.2rem; margin-bottom: 6px; }
+.modal p { font-size: 0.85rem; color: #666; margin-bottom: 20px; line-height: 1.5; }
+.modal input { width: 100%; border: 2px solid #dde; border-radius: 8px; padding: 10px 14px; font-size: 1rem; margin-bottom: 12px; }
+.modal input:focus { outline: none; border-color: #1a3a5c; }
+.color-row { display: flex; gap: 8px; margin-bottom: 20px; }
+.color-swatch { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; transition: transform 0.1s; }
+.color-swatch:hover { transform: scale(1.1); }
+.color-swatch.selected { border-color: #1a1a1a; }
+.modal-btn { width: 100%; padding: 12px; background: #1a3a5c; color: white; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+.modal-btn:hover { background: #2a4a6c; }
+
+/* ── Header ── */
+header { background: #1a3a5c; color: white; padding: 16px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+header h1 { font-size: 1.2rem; font-weight: 700; }
+header p { font-size: 0.82rem; opacity: 0.7; margin-top: 2px; }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.me-badge { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.12); border-radius: 99px; padding: 6px 14px 6px 8px; font-size: 0.82rem; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 800; color: white; flex-shrink: 0; }
+.share-btn { background: #e8a020; color: white; border: none; border-radius: 99px; padding: 7px 16px; font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.share-btn:hover { background: #d09010; }
+.share-btn.copied { background: #1e8a4a; }
+
+/* ── Controls ── */
+.controls { background: white; padding: 14px 24px; border-bottom: 1px solid #dde; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+.controls label { font-size: 0.78rem; font-weight: 600; color: #555; margin-right: 4px; }
+.filter-group { display: flex; align-items: center; gap: 6px; }
+select, input[type=text] { border: 1px solid #ccd; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; background: #fafafa; }
+input[type=text] { width: 180px; }
+.toggle-btn { padding: 5px 12px; border-radius: 6px; border: 1.5px solid #1a3a5c; font-size: 0.78rem; cursor: pointer; background: white; color: #1a3a5c; font-weight: 600; }
+.toggle-btn.active { background: #1a3a5c; color: white; }
+.count-label { font-size: 0.8rem; color: #888; margin-left: auto; }
+
+/* ── Legend ── */
+.legend { padding: 8px 24px; background: white; border-bottom: 1px solid #eee; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.legend-label { font-size: 0.72rem; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.person-chip { display: flex; align-items: center; gap: 5px; font-size: 0.75rem; font-weight: 600; padding: 3px 10px 3px 6px; border-radius: 99px; }
+
+/* ── Sessions ── */
+.sessions { padding: 20px 24px; display: grid; gap: 10px; }
+.day-header { font-size: 0.78rem; font-weight: 700; color: #667; text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 0 2px; border-bottom: 1px solid #e0e0e8; margin-top: 4px; }
+
+.session-card { background: white; border-radius: 10px; padding: 14px 16px; border: 2px solid transparent; transition: all 0.15s; position: relative; }
+.session-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+.session-card.high-rel { border-left: 4px solid #1e8a4a; }
+.session-card.med-rel { border-left: 4px solid #e8a020; }
+
+.card-top { display: flex; align-items: flex-start; gap: 10px; }
+.my-star { font-size: 1.1rem; cursor: pointer; line-height: 1; flex-shrink: 0; margin-top: 2px; opacity: 0.35; transition: opacity 0.1s; user-select: none; }
+.my-star:hover { opacity: 0.8; }
+.my-star.on { opacity: 1; }
+
+.session-title { font-weight: 700; font-size: 0.92rem; flex: 1; padding-right: 40px; }
+.session-time { font-size: 0.76rem; color: #778; margin-top: 3px; }
+.session-desc { font-size: 0.81rem; color: #444; margin-top: 8px; line-height: 1.5; }
+
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; align-items: center; }
+.tag { font-size: 0.68rem; padding: 2px 8px; border-radius: 99px; font-weight: 600; }
+.tag-type { background: #e8eef5; color: #2a4a6a; }
+.tag-hi { background: #d4f0e0; color: #1a6a3a; }
+.tag-med { background: #fef3d8; color: #8a5a00; }
+.tag-topic { background: #f0eef8; color: #4a3a7a; }
+
+.interest-row { position: absolute; top: 12px; right: 12px; display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; max-width: 120px; }
+.interest-pip { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: 800; color: white; }
+
+.rel-dots { display: flex; gap: 2px; margin-right: 4px; align-self: center; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: #ddd; }
+.dot.on { background: #1e8a4a; }
+
+.empty { text-align: center; color: #999; padding: 60px 20px; font-size: 0.9rem; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a3a5c; color: white; padding: 10px 20px; border-radius: 99px; font-size: 0.85rem; font-weight: 600; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 200; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Name modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2>Who are you?</h2>
+    <p>Enter your initials or a short name so your picks show up on shared links.</p>
+    <input type="text" id="nameInput" maxlength="4" placeholder="e.g. AP" autocomplete="off">
+    <p style="margin-bottom:12px;font-size:0.78rem;color:#888;">Pick a color</p>
+    <div class="color-row" id="colorRow"></div>
+    <button class="modal-btn" onclick="saveName()">Start Picking Sessions</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<header>
+  <div>
+    <h1>bbdevdays 2026 — Session Picker</h1>
+    <p>June 2–4 &nbsp;·&nbsp; Collaborative picks</p>
+  </div>
+  <div class="header-right">
+    <div class="me-badge" id="meBadge" style="display:none">
+      <div class="avatar" id="meAvatar"></div>
+      <span id="meName"></span>
+      <span style="opacity:0.6;font-size:0.75rem;margin-left:2px">· <span id="myPickCount">0</span> picks</span>
+    </div>
+    <button class="share-btn" id="shareBtn" onclick="copyShareLink()">Copy share link</button>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="filter-group">
+    <label>Day</label>
+    <select id="dayFilter" onchange="render()">
+      <option value="">All Days</option>
+      <option value="June 2">June 2 (Tue)</option>
+      <option value="June 3">June 3 (Wed)</option>
+      <option value="June 4">June 4 (Thu)</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Type</label>
+    <select id="typeFilter" onchange="render()">
+      <option value="">All Types</option>
+      <option value="Skills Lab">Skills Lab</option>
+      <option value="Demo">Demo</option>
+      <option value="Panel/Expert Session">Panel/Expert</option>
+      <option value="Keynote/Mainstage Event">Keynote</option>
+      <option value="Networking Braindates">Braindate</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <button class="toggle-btn" id="btnRel" onclick="toggleFilter('rel')">Relevant to me</button>
+    <button class="toggle-btn" id="btnPicks" onclick="toggleFilter('picks')">Has picks</button>
+    <button class="toggle-btn" id="btnMine" onclick="toggleFilter('mine')">My picks</button>
+  </div>
+  <input type="text" id="search" placeholder="Search…" oninput="render()">
+  <span class="count-label" id="countLabel"></span>
+</div>
+
+<div class="legend" id="legend" style="display:none">
+  <span class="legend-label">Interested:</span>
+  <div id="legendPeople"></div>
+</div>
+
+<div class="sessions" id="sessionList"></div>
+
+<script>
+var COLORS = ['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'];
+var COLOR_NAMES = ['Blue','Red','Green','Purple','Orange','Teal'];
+
+var SESSIONS = [
+  // JUNE 2
+  {day:"June 2",time:"10:30–10:55 AM",type:"Panel/Expert Session",title:"bbdevdays 101: Navigate, Connect and Maximize your Experience",desc:"Guide to getting the most out of bbdevdays.",topics:[],rel:0},
+  {day:"June 2",time:"11:00–11:10 AM",type:"Keynote/Mainstage Event",title:"bbdevdays Dance Kickoff",desc:"DJ set to kick off the event energy.",topics:[],rel:0},
+  {day:"June 2",time:"11:15–11:55 AM",type:"Keynote/Mainstage Event",title:"Blackbaud Solution, Vision, and Innovation Announcements",desc:"Kick off with Blackbaud solution updates, platform vision, and innovation announcements.",topics:["RE NXT","All Products"],rel:2},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Networking Braindates",title:"Speed data-ing! Quick chats with charity peers on data/integration/automation",desc:"Hosted by Sean Donnelly. Fast peer conversations about manual data challenges.",topics:["Data","Automation"],rel:1},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Panel/Expert Session",title:"Small Tweaks, Big Impact: How Non-Technical Fundraisers Can Create Better Donation Forms",desc:"Collaborative conversation about donation forms that donors enjoy — no dev required.",topics:["Online Giving","RE NXT"],rel:0},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Skills Lab",title:"Cutting Through the Noise: Getting Only the RE NXT Attributes You Need into Power BI",desc:"Many orgs rely heavily on attributes in RE NXT. Learn to filter and surface only what matters in Power BI.",topics:["RE NXT","Power BI","Power Automate","Automation"],rel:3},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Panel/Expert Session",title:"Help, where's the on-ramp? Getting started with Power Automate",desc:"Practical orientation to Microsoft Power Platform — Power Automate, Power Apps, and Power BI — for beginners.",topics:["Power Automate","Power Platform"],rel:2},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Networking Braindates",title:"RE NXT + Anthropic Connector",desc:"Hosted by Liz Dixon-Eversole. While overhauling gift officer portfolios, discovered the RE NXT + Anthropic connector.",topics:["RE NXT","AI","Claude"],rel:3},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Skills Lab",title:"AI-Assisted SKY UX: A Hands-On Introduction for New Developers",desc:"Build your first SKY UX project with AI assistance. New to SKY UX or Angular? No problem.",topics:["SKY API","SKY UX","AI"],rel:2},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Networking Braindates",title:"Using Power Automate to capture data RE NXT Query can't",desc:"Hosted by James Parsons. Some data in RE NXT cannot be pulled through a query — Power Automate fills the gap.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 2",time:"12:00–12:40 PM",type:"Networking Braindates",title:"The great debate: Power Automate Old Designer vs New Designer",desc:"Hosted by Jordan Yarr. Discussion on whether to let go of the old Power Automate designer.",topics:["Power Automate"],rel:2},
+  {day:"June 2",time:"12:00–12:55 PM",type:"Demo",title:"Power Automate: Do Things Faster with XML",desc:"Are your flows getting bogged down by nested loops just to total gift amounts? Learn how XML simplifies complex calculations.",topics:["Power Automate","Automation","RE NXT"],rel:3},
+  {day:"June 2",time:"1:00–1:25 PM",type:"Panel/Expert Session",title:"Unmasking Agents and the Technology Behind Them",desc:"Demystifying AI agents — what they actually are and how they work under the hood.",topics:["AI"],rel:2},
+  {day:"June 2",time:"1:00–1:25 PM",type:"Panel/Expert Session",title:"Power BI and Blackbaud: Dashboards that Matter",desc:"Getting started with Power BI with Blackbaud data — what reports and visuals actually matter.",topics:["Power BI","RE NXT","Power Platform"],rel:2},
+  {day:"June 2",time:"1:00–1:25 PM",type:"Demo",title:"Automating Constituent Insights with RE NXT, News Sources and Power Automate",desc:"See how a constituent insights report can be generated automatically by combining Microsoft tools with RE NXT data.",topics:["RE NXT","Power Automate","Automation","AI"],rel:3},
+  {day:"June 2",time:"1:30–2:10 PM",type:"Demo",title:"GrantsConnect SKY API 101: Capabilities, Use Cases, and Getting Started",desc:"101-level intro to the GrantsConnect SKY API with concrete examples.",topics:["SKY API","Grantmaking"],rel:1},
+  {day:"June 2",time:"1:30–2:10 PM",type:"Demo",title:"Making RE NXT Your Own: A Hands-On Demo of SKY Add-in Customizations",desc:"SKY Add-ins provide a powerful way to extend the RE NXT user experience with custom tiles and panels.",topics:["RE NXT","SKY API","SKY Add-ins"],rel:2},
+  {day:"June 2",time:"1:30–2:10 PM",type:"Skills Lab",title:"There's an Endpoint for WHAT?",desc:"Not all SKY API endpoints are in the Power Automate connectors. Austen and Stacy share hidden endpoints and how to call them.",topics:["SKY API","Power Automate","RE NXT"],rel:3},
+  {day:"June 2",time:"2:35–3:25 PM",type:"Panel/Expert Session",title:"Build It Once, Scale It Forever: A Data-Driven Monthly Giving Framework",desc:"Monthly giving programs fail because of weak infrastructure. Build the right data foundation in RE NXT with Power Platform.",topics:["RE NXT","Power Automate","Automation","Power BI"],rel:2},
+  {day:"June 2",time:"2:35–3:25 PM",type:"Skills Lab",title:"Power Platform: Data Integration and Automation App Workshop (Part 1 of 3)",desc:"Part 1 of 3. Discover how to use Power Automate to extend RE NXT and Financial Edge NXT with Adaptive Cards and data integrations.",topics:["Power Automate","RE NXT","Power Platform","Automation","Adaptive Cards"],rel:3},
+  {day:"June 2",time:"3:30–4:10 PM",type:"Panel/Expert Session",title:"From Internal Experiment to Workflow Solution: Bringing Workflow Agents to RE NXT",desc:"Building AI agents inside Red Arc to augment human workflows in RE NXT.",topics:["RE NXT","AI"],rel:2},
+  {day:"June 2",time:"3:30–4:10 PM",type:"Demo",title:"Seamless RE NXT to Power BI: Ditch the Connector, Skip the Gateway",desc:"Getting RE NXT data into Power BI often requires complex workarounds. This session shows a simpler, direct approach.",topics:["RE NXT","Power BI","Automation"],rel:3},
+  {day:"June 2",time:"3:30–4:25 PM",type:"Panel/Expert Session",title:"Automation That Outlives You: Designing, Documenting, and Managing Work for Long-Term Success",desc:"You built the flows — now how do you make sure they survive staff turnover and system changes? Best practices for sustainable automation.",topics:["Power Automate","RE NXT","Automation"],rel:3},
+  {day:"June 2",time:"3:30–4:25 PM",type:"Skills Lab",title:"Connecting Blackbaud Lists to Google Sheets with SKY API",desc:"Stop relying on manual CSV exports. Technical lab: connect BB query results directly to Google Sheets via SKY API.",topics:["SKY API","Google Sheets","RE NXT","Automation"],rel:3},
+  {day:"June 2",time:"4:30–5:10 PM",type:"Networking Braindates",title:"What are your favorite Blackbaud Power Automate templates?",desc:"Hosted by Tina Wikner. Share and learn useful Power Automate templates from peers.",topics:["Power Automate"],rel:2},
+  {day:"June 2",time:"4:30–5:10 PM",type:"Networking Braindates",title:"What endpoints do you use in SOAP that you'd like to see added to SKY API?",desc:"Hosted by Dominique Pearyer. Discussion on SKY API gaps vs legacy SOAP endpoints.",topics:["SKY API"],rel:2},
+  // JUNE 3
+  {day:"June 3",time:"10:00–10:25 AM",type:"Demo",title:"2025 Hackathon Winner: Automating a Formatted End of Month Report",desc:"Month-end gift reporting automated end-to-end. Winner from last year's hackathon.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 3",time:"10:00–10:25 AM",type:"Demo",title:"Power BI Best Practices for RE NXT Reporting",desc:"Best practices, tips, and habits to elevate Power BI reporting when working with RE NXT data.",topics:["RE NXT","Power BI","Power Platform"],rel:3},
+  {day:"June 3",time:"10:30–11:10 AM",type:"Panel/Expert Session",title:"Power Up RE NXT: Automation Strategies That Level You Up",desc:"Spend less time copy-pasting data and more time doing impactful work. Panel on practical RE NXT automation strategies.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 3",time:"10:30–11:10 AM",type:"Skills Lab",title:"Getting Started with the Blackbaud for Claude Connector",desc:"How generative AI tools like Claude can work with your Blackbaud data securely and responsibly. Hands-on intro.",topics:["RE NXT","AI","Claude"],rel:3},
+  {day:"June 3",time:"11:15–11:55 AM",type:"Keynote/Mainstage Event",title:"Responsible by Design: Building AI You Can Trust",desc:"As AI becomes embedded in nonprofit workflows, how do you build and adopt it responsibly? Mainstage keynote.",topics:["AI","All Products"],rel:2},
+  {day:"June 3",time:"12:00–12:40 PM",type:"Panel/Expert Session",title:"Ask a Blackbaud CRM Developer",desc:"Engage with Blackbaud CRM developers to understand how things work. Open Q&A format.",topics:["Blackbaud CRM","SKY API"],rel:1},
+  {day:"June 3",time:"12:00–12:40 PM",type:"Demo",title:"Meet the New Import in Raiser's Edge NXT",desc:"Technical session exploring the upcoming Import capabilities for RE NXT.",topics:["RE NXT"],rel:2},
+  {day:"June 3",time:"12:00–12:40 PM",type:"Skills Lab",title:"SKY Surfing: Explore a Purpose-Built Postman Alternative for SKY API",desc:"A tool tailored to Blackbaud's SKY API — better than Postman for exploring and testing API endpoints.",topics:["SKY API"],rel:3},
+  {day:"June 3",time:"12:00–12:55 PM",type:"Skills Lab",title:"Using Claude Code to Maximize Blackbaud's API",desc:"You don't need a senior developer to unlock the full potential of your Blackbaud data. Matt shows how Claude Code can accelerate SKY API work.",topics:["SKY API","RE NXT","AI","Claude"],rel:3},
+  {day:"June 3",time:"12:00–1:55 PM",type:"Skills Lab",title:"Power Automate: Overview and Templates",desc:"Covers key concepts of Microsoft Power Automate — setup, integration with Blackbaud, and reusable templates. 2-hour deep dive.",topics:["Power Automate","RE NXT","Power Platform","Automation"],rel:3},
+  {day:"June 3",time:"1:00–1:25 PM",type:"Demo",title:"Know Your Flows: Building a Smarter Flow Inventory with SharePoint",desc:"Do you know how many flows are running in your environment right now? Build a living inventory of all your Power Automate flows.",topics:["Power Automate","Automation"],rel:3},
+  {day:"June 3",time:"1:00–1:25 PM",type:"Demo",title:"Using Queue to Create Data Pipelines for Reporting",desc:"Use the RE NXT Queue module as the foundation for a reliable, automated reporting pipeline.",topics:["RE NXT","Automation","Power BI"],rel:2},
+  {day:"June 3",time:"1:00–1:45 PM",type:"Panel/Expert Session",title:"Case Study: Saved by Stewardship Automation",desc:"Real examples of automating stewardship workflows so nothing falls through the cracks.",topics:["RE NXT","Power Automate","Automation"],rel:2},
+  {day:"June 3",time:"1:00–1:55 PM",type:"Demo",title:"API and Extensibility 101",desc:"APIs. Extensibility. Integrations. What do they actually mean and why do they matter? Beginner-friendly intro.",topics:["SKY API","RE NXT","Automation"],rel:2},
+  {day:"June 3",time:"1:30–2:10 PM",type:"Demo",title:"Using Claude to Explore API Integration Development",desc:"Building integrations using Claude as an AI development partner — a GiveCampus to Blackbaud CRM example.",topics:["SKY API","AI","Claude"],rel:3},
+  {day:"June 3",time:"2:35–3:25 PM",type:"Skills Lab",title:"Power Platform: Data Integration and Automation App Workshop (Part 2 of 3)",desc:"Part 2 of 3. Continue building Power Automate and RE NXT integrations with Adaptive Cards and data pipelines.",topics:["Power Automate","RE NXT","Power Platform","Automation","Adaptive Cards"],rel:3},
+  {day:"June 3",time:"2:35–3:25 PM",type:"Skills Lab",title:"From Prototype to Production: Power Platform, SKY APIs, and the Lessons in Between",desc:"Power Platform makes it easy to start — but getting flows to production-ready stability is another story. Real lessons learned.",topics:["Power Automate","SKY API","RE NXT","Automation"],rel:3},
+  {day:"June 3",time:"2:35–3:25 PM",type:"Demo",title:"Behind the Curtain: How Blackbaud AI Chat Works",desc:"High-level technical walkthrough of how Blackbaud AI Chat is implemented in RE NXT.",topics:["RE NXT","AI"],rel:2},
+  {day:"June 3",time:"2:35–4:25 PM",type:"Skills Lab",title:"Power Automate: Exploring Formats, Hyperlinks, and Variables",desc:"Take your Power Automate knowledge to the next level — formatting outputs, working with hyperlinks, managing variables. 2-hour lab.",topics:["Power Automate","Automation"],rel:3},
+  {day:"June 3",time:"3:30–4:25 PM",type:"Skills Lab",title:"Instant Gratification: Webhooks in Power Automate",desc:"Know instantly whenever a constituent is deleted, an address is updated, or a gift is added — using RE NXT webhooks in Power Automate.",topics:["Power Automate","RE NXT","SKY API","Automation"],rel:3},
+  {day:"June 3",time:"3:30–4:25 PM",type:"Panel/Expert Session",title:"The Ups and Downs of Developing in Power Platform Solutions and Environments",desc:"Tired of Save As just to safely edit a flow? Rebuilding the same lookup logic across flows? Advanced Power Platform dev patterns.",topics:["Power Automate","Power Platform"],rel:3},
+  {day:"June 3",time:"4:30–5:10 PM",type:"Networking Braindates",title:"RE NXT + Power Automate: Let's Talk Data Cleanup",desc:"Hosted by Austen Brown. Data hygiene flows discussion — automating data cleanup.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 3",time:"4:30–5:10 PM",type:"Networking Braindates",title:"bbdevdays Hackathon",desc:"Hosted by Erik Leaver. The 2026 bbdevdays Hackathon kickoff.",topics:[],rel:1},
+  // JUNE 4
+  {day:"June 4",time:"10:00–10:25 AM",type:"Panel/Expert Session",title:"We Built This! Creating an MCP Server for Raiser's Edge NXT",desc:"As AI agents evolve, MCP provides a standardized communication layer. How a team built an MCP server for RE NXT.",topics:["RE NXT","AI","SKY API"],rel:3},
+  {day:"June 4",time:"10:00–11:10 AM",type:"Skills Lab",title:"Power BI Fundamentals: Understanding Data, Models, and Reports",desc:"Getting started with Power BI — the different views, terminology, and how to build your first model. Beginner-friendly.",topics:["Power BI","RE NXT","Power Platform"],rel:2},
+  {day:"June 4",time:"10:30–11:10 AM",type:"Demo",title:"So What Is Power Automate Actually Useful For?",desc:"Cut through the noise — concrete, practical use cases for Power Automate in a Blackbaud environment.",topics:["Power Automate","RE NXT","Automation"],rel:2},
+  {day:"June 4",time:"10:30–11:10 AM",type:"Networking Braindates",title:"Using Power Automate to capture data RE NXT Query can't (repeat)",desc:"Hosted by James Parsons. RE Query and the Power BI connector cannot pull all the information — Power Automate fills the gap.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 4",time:"10:30–11:10 AM",type:"Panel/Expert Session",title:"Ask an AI Developer",desc:"Engage with peers and Blackbaud developers actively building with AI in the Blackbaud ecosystem. Open Q&A.",topics:["AI","SKY API"],rel:2},
+  {day:"June 4",time:"11:15–11:55 AM",type:"Keynote/Mainstage Event",title:"No Code, Good Vibes: Using AI to Build Tools That Power Social Impact",desc:"What if building software felt like describing the outcome you want? The vibe coding keynote.",topics:["AI","All Products"],rel:2},
+  {day:"June 4",time:"12:00–12:40 PM",type:"Panel/Expert Session",title:"Ask a Low Code Developer",desc:"Resident Power Automate and Power BI experts answer your questions — best tips and tricks from the community.",topics:["Power Automate","Power BI","RE NXT"],rel:3},
+  {day:"June 4",time:"1:00–1:25 PM",type:"Demo",title:"Multi-Event Registration in RE NXT using Power Automate",desc:"Use Power Automate to build a single, streamlined registration experience that handles multiple events.",topics:["RE NXT","Power Automate","Automation"],rel:2},
+  {day:"June 4",time:"1:00–1:25 PM",type:"Demo",title:"Automating Pledge Cleanup: Applying Soft Credits to Pledges",desc:"Pledge payments do not always apply themselves — especially with soft credits and online gifts. A Power Automate solution.",topics:["RE NXT","Power Automate","Automation"],rel:2},
+  {day:"June 4",time:"1:00–1:25 PM",type:"Demo",title:"Simplifying API Token Management: A Solution for Headless and Automated Workflows",desc:"Managing Blackbaud OAuth refresh tokens in headless environments can be tricky. A practical solution.",topics:["SKY API","Automation"],rel:3},
+  {day:"June 4",time:"1:30–2:10 PM",type:"Demo",title:"Meet the new Export: Single-Row Query in Raiser's Edge NXT",desc:"Blackbaud is migrating Database View Export features to Web View — how the new single-row query export works.",topics:["RE NXT","SKY API"],rel:2},
+  {day:"June 4",time:"1:30–2:10 PM",type:"Skills Lab",title:"10 Ways to Code Like a Power Platform Expert",desc:"Practical tips and best practices for building with Power Platform — patterns that separate beginners from experts.",topics:["Power Automate","Power Platform","SKY API"],rel:3},
+  {day:"June 4",time:"1:30–2:30 PM",type:"Skills Lab",title:"Where to Begin? Create your First Flow for Blackbaud Status Alerts",desc:"Frustrated with lack of push notifications from the Blackbaud Status Page? See how Power Automate can help. Great first flow project.",topics:["Power Automate","Automation"],rel:2},
+  {day:"June 4",time:"1:30–2:10 PM",type:"Demo",title:"Automating Constituent Creation and Event Participant Syncing between RE NXT and Google Sheets",desc:"The NC Coastal Federation: collecting new constituent and event participant info via Google Sheets, synced to RE NXT automatically.",topics:["RE NXT","Google Sheets","Automation","SKY API"],rel:3},
+  {day:"June 4",time:"2:35–3:25 PM",type:"Skills Lab",title:"Power Platform: Data Integration and Automation App Workshop (Part 3 of 3)",desc:"Part 3 of 3. Final workshop session — complete your Power Automate and RE NXT integration with Adaptive Cards.",topics:["Power Automate","RE NXT","Power Platform","Automation","Adaptive Cards"],rel:3},
+  {day:"June 4",time:"2:35–3:25 PM",type:"Demo",title:"Improve Your Gift Operations: Streamlining Gift Logging, Alerts, and Secure Self-Service Reporting",desc:"Automate gift tracking, notify staff of significant donations, and deliver secure self-service reports using Power Automate.",topics:["RE NXT","Power Automate","Automation"],rel:3},
+  {day:"June 4",time:"2:35–3:25 PM",type:"Panel/Expert Session",title:"Beyond the Buzzwords 2.0: Practical AI for Builders in 2026",desc:"AI shows up in every toolchain now — but what actually works? Practical patterns for builders using AI in the Blackbaud ecosystem.",topics:["AI","Power Automate","SKY API"],rel:3},
+  {day:"June 4",time:"2:35–4:25 PM",type:"Skills Lab",title:"Power Automate: Architecting Automated Flows",desc:"Advanced course: build effective automations with best-practice architecture — error handling, scoping, reusability. 2-hour lab.",topics:["Power Automate","Automation"],rel:3},
+  {day:"June 4",time:"3:30–4:25 PM",type:"Skills Lab",title:"Building Production-Ready Blackbaud SKY API Integrations: Real-World Patterns That Scale",desc:"Most SKY API tutorials get you to hello world — this picks up where the documentation ends. Patterns for production integrations.",topics:["SKY API","RE NXT","Automation"],rel:3},
+  {day:"June 4",time:"3:30–4:25 PM",type:"Panel/Expert Session",title:"How It's Made 2026: Blackbaud AI Chat and the Journey from Sci-Fi to Reality",desc:"Behind-the-scenes look at the inner workings of the RE NXT AI Chat feature from a senior architect.",topics:["RE NXT","AI"],rel:2},
+  {day:"June 4",time:"3:30–4:25 PM",type:"Skills Lab",title:"Flow Rescue: De-bugging and Monitoring your Power Automate Flows",desc:"Understanding error messages and finding the source of issues in Power Automate — a constant challenge for builders.",topics:["Power Automate","Automation"],rel:3},
+  {day:"June 4",time:"4:30–5:00 PM",type:"Keynote/Mainstage Event",title:"Closing Celebration and Awards",desc:"Recap of bbdevdays and announcement of top-rated sessions based on attendee votes.",topics:[],rel:0}
+];
+
+// ── State ──────────────────────────────────────────────────────────────────
+var myName = '';
+var myColor = COLORS[0];
+var myPicks = [];       // array of session indices
+var otherPicks = {};    // {name: {color, picks:[]}}
+var activeFilter = '';  // 'rel', 'picks', 'mine', or ''
+
+// ── Color picker setup ─────────────────────────────────────────────────────
+var selectedColorIdx = 0;
+(function setupColors() {
+  var row = document.getElementById('colorRow');
+  for (var i = 0; i < COLORS.length; i++) {
+    var sw = document.createElement('div');
+    sw.className = 'color-swatch' + (i === 0 ? ' selected' : '');
+    sw.style.background = COLORS[i];
+    sw.title = COLOR_NAMES[i];
+    sw.dataset.idx = i;
+    sw.onclick = function() {
+      selectedColorIdx = parseInt(this.dataset.idx);
+      var swatches = document.querySelectorAll('.color-swatch');
+      for (var j = 0; j < swatches.length; j++) swatches[j].classList.remove('selected');
+      this.classList.add('selected');
+    };
+    row.appendChild(sw);
+  }
+})();
+
+// ── URL hash parsing ───────────────────────────────────────────────────────
+function parseHash() {
+  var hash = location.hash.replace('#','');
+  if (!hash) return {};
+  var result = {};
+  var parts = hash.split('|');
+  for (var i = 0; i < parts.length; i++) {
+    var kv = parts[i].split(':');
+    if (kv.length < 2) continue;
+    var nameRaw = decodeURIComponent(kv[0]);
+    var colorAndPicks = kv[1].split(';');
+    var color = colorAndPicks[0] || COLORS[0];
+    var picks = colorAndPicks[1] ? colorAndPicks[1].split(',').map(Number).filter(function(n){ return !isNaN(n); }) : [];
+    result[nameRaw] = {color: color, picks: picks};
+  }
+  return result;
+}
+
+function buildHash(allPeople) {
+  var parts = [];
+  for (var name in allPeople) {
+    var p = allPeople[name];
+    parts.push(encodeURIComponent(name) + ':' + p.color + ';' + p.picks.join(','));
+  }
+  return parts.join('|');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+(function init() {
+  var fromHash = parseHash();
+  otherPicks = fromHash;
+
+  var savedName = '';
+  var savedColor = COLORS[0];
+  var savedPicks = [];
+  try {
+    savedName = localStorage.getItem('bbdd_name') || '';
+    savedColor = localStorage.getItem('bbdd_color') || COLORS[0];
+    savedPicks = JSON.parse(localStorage.getItem('bbdd_picks') || '[]');
+  } catch(e) {}
+
+  if (savedName && fromHash[savedName]) {
+    // merge: hash picks win (most recent shared link)
+    myName = savedName;
+    myColor = fromHash[savedName].color || savedColor;
+    myPicks = fromHash[savedName].picks;
+    delete otherPicks[savedName];
+    showApp();
+  } else if (savedName) {
+    myName = savedName;
+    myColor = savedColor;
+    myPicks = savedPicks;
+    showApp();
+  } else if (Object.keys(fromHash).length > 0) {
+    // coming from a shared link — still need to identify yourself
+    document.getElementById('modalOverlay').classList.remove('hidden');
+  } else {
+    document.getElementById('modalOverlay').classList.remove('hidden');
+  }
+})();
+
+function saveName() {
+  var val = document.getElementById('nameInput').value.trim().toUpperCase();
+  if (!val) { document.getElementById('nameInput').focus(); return; }
+  myName = val;
+  myColor = COLORS[selectedColorIdx];
+  myPicks = [];
+  try {
+    localStorage.setItem('bbdd_name', myName);
+    localStorage.setItem('bbdd_color', myColor);
+    localStorage.setItem('bbdd_picks', '[]');
+  } catch(e) {}
+  document.getElementById('modalOverlay').classList.add('hidden');
+  showApp();
+}
+
+function showApp() {
+  var av = document.getElementById('meAvatar');
+  av.textContent = myName;
+  av.style.background = myColor;
+  document.getElementById('meName').textContent = myName;
+  document.getElementById('meBadge').style.display = 'flex';
+  updatePickCount();
+  render();
+}
+
+// ── Starring ───────────────────────────────────────────────────────────────
+function togglePick(idx) {
+  var pos = myPicks.indexOf(idx);
+  if (pos === -1) myPicks.push(idx); else myPicks.splice(pos, 1);
+  try {
+    localStorage.setItem('bbdd_picks', JSON.stringify(myPicks));
+  } catch(e) {}
+  updatePickCount();
+  render();
+}
+
+function updatePickCount() {
+  document.getElementById('myPickCount').textContent = myPicks.length;
+}
+
+// ── Share ──────────────────────────────────────────────────────────────────
+function copyShareLink() {
+  var allPeople = {};
+  for (var n in otherPicks) allPeople[n] = otherPicks[n];
+  if (myName) allPeople[myName] = {color: myColor, picks: myPicks};
+  var hash = buildHash(allPeople);
+  var url = location.origin + location.pathname + '#' + hash;
+  try { navigator.clipboard.writeText(url); } catch(e) {
+    var ta = document.createElement('textarea');
+    ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+  }
+  var btn = document.getElementById('shareBtn');
+  btn.textContent = 'Copied!';
+  btn.classList.add('copied');
+  showToast('Share link copied — paste it to your coworkers');
+  setTimeout(function(){ btn.textContent = 'Copy share link'; btn.classList.remove('copied'); }, 2500);
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); }, 3000);
+}
+
+// ── Filters ────────────────────────────────────────────────────────────────
+function toggleFilter(f) {
+  activeFilter = activeFilter === f ? '' : f;
+  document.getElementById('btnRel').classList.toggle('active', activeFilter === 'rel');
+  document.getElementById('btnPicks').classList.toggle('active', activeFilter === 'picks');
+  document.getElementById('btnMine').classList.toggle('active', activeFilter === 'mine');
+  render();
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+var DAY_LABELS = {'June 2':'Tuesday, June 2','June 3':'Wednesday, June 3','June 4':'Thursday, June 4'};
+var TYPE_SHORT = {'Panel/Expert Session':'Panel','Keynote/Mainstage Event':'Keynote','Networking Braindates':'Braindate','Skills Lab':'Skills Lab','Demo':'Demo'};
+
+function render() {
+  var day = document.getElementById('dayFilter').value;
+  var type = document.getElementById('typeFilter').value;
+  var q = document.getElementById('search').value.toLowerCase();
+
+  var filtered = [];
+  for (var i = 0; i < SESSIONS.length; i++) {
+    var s = SESSIONS[i];
+    if (day && s.day !== day) continue;
+    if (type && s.type !== type) continue;
+    if (q && (s.title + ' ' + s.desc + ' ' + s.topics.join(' ')).toLowerCase().indexOf(q) === -1) continue;
+    if (activeFilter === 'rel' && s.rel < 2) continue;
+    if (activeFilter === 'mine' && myPicks.indexOf(i) === -1) continue;
+    if (activeFilter === 'picks') {
+      var hasPick = myPicks.indexOf(i) !== -1;
+      if (!hasPick) {
+        for (var n in otherPicks) { if (otherPicks[n].picks.indexOf(i) !== -1) { hasPick = true; break; } }
+      }
+      if (!hasPick) continue;
+    }
+    filtered.push(i);
+  }
+
+  document.getElementById('countLabel').textContent = filtered.length + ' session' + (filtered.length !== 1 ? 's' : '');
+
+  // Legend
+  var allNames = Object.keys(otherPicks);
+  if (myName) allNames.unshift(myName);
+  var legend = document.getElementById('legend');
+  var legendPeople = document.getElementById('legendPeople');
+  if (allNames.length > 1) {
+    legend.style.display = 'flex';
+    var lhtml = '';
+    for (var li = 0; li < allNames.length; li++) {
+      var ln = allNames[li];
+      var lc = ln === myName ? myColor : (otherPicks[ln] ? otherPicks[ln].color : '#888');
+      var lcount = ln === myName ? myPicks.length : (otherPicks[ln] ? otherPicks[ln].picks.length : 0);
+      lhtml += '<div class="person-chip" style="background:' + lc + '22;color:' + lc + '">'
+        + '<div class="avatar" style="background:' + lc + ';width:18px;height:18px;font-size:0.58rem">' + ln + '</div>'
+        + ln + ' (' + lcount + ')</div>';
+    }
+    legendPeople.innerHTML = lhtml;
+  } else {
+    legend.style.display = 'none';
+  }
+
+  var list = document.getElementById('sessionList');
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="empty">No sessions match your filters.</div>';
+    return;
+  }
+
+  var parts = [];
+  var lastDay = '';
+
+  for (var fi = 0; fi < filtered.length; fi++) {
+    var idx = filtered[fi];
+    var s = SESSIONS[idx];
+
+    if (s.day !== lastDay) {
+      parts.push('<div class="day-header">' + (DAY_LABELS[s.day] || s.day) + '</div>');
+      lastDay = s.day;
+    }
+
+    var isMine = myPicks.indexOf(idx) !== -1;
+    var rel = s.rel || 0;
+    var relClass = rel >= 3 ? ' high-rel' : rel >= 2 ? ' med-rel' : '';
+
+    // Interest pips (other people + me)
+    var pipsHtml = '';
+    for (var pn in otherPicks) {
+      if (otherPicks[pn].picks.indexOf(idx) !== -1) {
+        pipsHtml += '<div class="interest-pip" style="background:' + otherPicks[pn].color + '">' + pn + '</div>';
+      }
+    }
+    if (isMine) {
+      pipsHtml = '<div class="interest-pip" style="background:' + myColor + '">' + myName + '</div>' + pipsHtml;
+    }
+
+    // Relevance dots
+    var dots = '';
+    for (var d = 1; d <= 3; d++) {
+      dots += '<div class="dot' + (d <= rel ? ' on' : '') + '"></div>';
+    }
+
+    // Topic tags
+    var topicTags = '';
+    for (var ti = 0; ti < s.topics.length; ti++) {
+      topicTags += '<span class="tag tag-topic">' + s.topics[ti] + '</span>';
+    }
+
+    var typeShort = TYPE_SHORT[s.type] || s.type;
+    var relLabel = rel >= 3 ? '<span class="tag tag-hi">High Relevance</span>'
+                 : rel >= 2 ? '<span class="tag tag-med">Relevant</span>' : '';
+    var starLabel = isMine ? 'Interested' : 'Mark interest';
+    var starStyle = isMine ? 'color:' + myColor + ';opacity:1' : '';
+
+    var card = '<div class="session-card' + relClass + '">'
+      + '<div class="interest-row">' + pipsHtml + '</div>'
+      + '<div class="card-top">'
+      + '<div class="my-star' + (isMine ? ' on' : '') + '" style="' + starStyle + '" onclick="togglePick(' + idx + ')" title="' + starLabel + '">'
+      + (isMine ? '&#9733;' : '&#9734;') + '</div>'
+      + '<div style="flex:1">'
+      + '<div class="session-title">' + s.title + '</div>'
+      + '<div class="session-time">' + s.day + ' &middot; ' + s.time + ' EDT</div>'
+      + '</div></div>'
+      + '<div class="session-desc">' + s.desc + '</div>'
+      + '<div class="tags">'
+      + '<div class="rel-dots">' + dots + '</div>'
+      + '<span class="tag tag-type">' + typeShort + '</span>'
+      + relLabel + topicTags + '</div>'
+      + '</div>';
+
+    parts.push(card);
+  }
+
+  list.innerHTML = parts.join('');
+}
+</script>
+</body>
+</html>
